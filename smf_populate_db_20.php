@@ -1,5 +1,5 @@
-<?php 
-// 
+<?php
+//
 // An SMF utility to populate an SMF 2.0 MySQL latin1 database - specifically with heaps of the latin1 charset.
 //
 // You need to start with an SMF MySQL installation with latin1_swedish_ci.  Preferably a fresh install, nearly empty.
@@ -18,6 +18,7 @@
 
 // User config section...
 $write_max = 10000;
+$word_count = 200000;
 $tables = array(
 	'smf_categories' => array('add' => 1, 'key' => 'id_cat'),
 	'smf_boards' => array('add' => 216, 'key' => 'id_board'),
@@ -33,6 +34,7 @@ $tables = array(
 
 //*** Main program
 do_startup();
+build_word_cache($word_count);
 load_settings();
 load_table_min_max();
 foreach ($tables AS $table => $details)
@@ -40,10 +42,10 @@ foreach ($tables AS $table => $details)
 do_wrap_up();
 return;
 
-//*** Startup 
+//*** Startup
 function do_startup() {
 
-	global $rundir, $fp, $url, $board, $allTimer;
+	global $rundir, $fp, $url, $board;
 
 	// Without this header, flushes don't work...
 	header( 'Content-type: text/html; charset=iso-8859-1' );
@@ -52,7 +54,7 @@ function do_startup() {
 	echo("********************************<br>");
 
 	define('SMF', 1);
-	define('SMF_VERSION', '2.1 RC2');
+	define('SMF_VERSION', '2.1');
 	define('SMF_FULL_VERSION', 'SMF ' . SMF_VERSION);
 	define('MYSQL_TITLE', 'MySQL');
 
@@ -66,7 +68,7 @@ function do_startup() {
 	return;
 }
 
-//*** Settings File 
+//*** Settings File
 function load_settings() {
 
 	global $db_type, $db_connection, $db_prefix, $db_name, $smcFunc, $boardurl, $sourcedir, $cachedir, $modSettings;
@@ -131,13 +133,14 @@ function load_table_min_max()
 		}
 		else
 		{
+			// Not all tables have keys (pm_recipients)
 			$tables[$table]['min'] = 0;
 			$tables[$table]['max'] = 0;
 		}
 	}
 
 	// Keep this around for debugging...
-	echo '<br><pre>' . print_r($tables, true) . '</pre><br>';
+	// echo '<br><pre>' . print_r($tables, true) . '</pre><br>';
 
 }
 
@@ -158,20 +161,20 @@ function do_table($table, $details)
 
 	$start = time();
 	drop_indexes($table);
-	echo 'Indexes dropped, time elapsed: ' . date('H:i:s', time() - $start) . '<br>';
+	echo 'Indexes dropped, time elapsed: ' . gmdate('H:i:s', abs(time() - $start)) . '<br>';
 	@ob_flush();
 	@flush();
 
 	$start = time();
 	$table_func = 'add_' . $table;
 	$table_func($count);
-	echo $count . ' rows added, time elapsed: ' . date('H:i:s', time() - $start) . '<br>';
+	echo $count . ' rows added, time elapsed: ' . gmdate('H:i:s', abs(time() - $start)) . '<br>';
 	@ob_flush();
 	@flush();
 
 	$start = time();
 	re_add_indexes($table);
-	echo 'Indexes re-added, time elapsed: ' . date('H:i:s', time() - $start) . '<br><br>';
+	echo 'Indexes re-added, time elapsed: ' . gmdate('H:i:s', abs(time() - $start)) . '<br><br>';
 	@ob_flush();
 	@flush();
 
@@ -205,7 +208,7 @@ function drop_indexes($table)
 	}
 
 	// Keep this around for debugging...
-	//echo '<br><pre>' . print_r($indexes, true) . '</pre><br>';
+	// echo '<br><pre>' . print_r($indexes, true) . '</pre><br>';
 
 	$command = 'ALTER TABLE ' . $table . "\n";
 	foreach ($indexes AS $index)
@@ -218,7 +221,7 @@ function drop_indexes($table)
 	}
 
 	$command = rtrim(trim($command), ',') . ';';
-	echo '<br><pre>' . $command . '</pre><br>';
+	// echo '<br><pre>' . $command . '</pre><br>';
 
 	$request = $smcFunc['db_query']('', $command,
 		array(),
@@ -249,7 +252,7 @@ function re_add_indexes($table)
 	}
 
 	$command = rtrim(trim($command), ',') . ';';
-	echo '<br><pre>' . $command . '</pre><br>';
+	// echo '<br><pre>' . $command . '</pre><br>';
 
 	$request = $smcFunc['db_query']('', $command,
 		array(),
@@ -269,6 +272,39 @@ function do_wrap_up()
  *
  */
 
+//*** Build a word cache.
+//*** The problem with totally random words is you could end up easily with many millions of words, which causes
+//*** size issues building search indexes, etc.  E.g., log_search_subjects & log_search_words can blow up on utf8 conversion.
+//*** So... Just build a cache with a fixed # of words & choose from that.
+function build_word_cache($entries)
+{
+	global $word_cache;
+
+	$word_cache = array();
+	for ($i = 0; $i < $entries; $i++)
+	{
+		$word_cache[] = make_word();
+	}
+}
+
+//*** choose_word from the word cache.
+//*** cache must be built prior to this.
+function choose_word($caps = false)
+{
+	global $word_cache;
+
+	static $entries = null;
+	if ($entries === null)
+		$entries = count($word_cache);
+
+	$word = $word_cache[rand(0, $entries - 1)];
+
+	if ($caps)
+		mb_convert_case($word, MB_CASE_TITLE);
+
+	return $word;
+}
+
 //*** One title...
 function make_title()
 {
@@ -276,7 +312,7 @@ function make_title()
 	$title = '';
 	for ($i = 0; $i < $length; $i++)
 	{
-		$title .= make_word(true) . ' ';
+		$title .= choose_word(true) . ' ';
 	}
 	return trim($title);
 }
@@ -301,7 +337,7 @@ function make_sentence()
 	for ($i = 0; $i < $length; $i++)
 	{
 		$caps = $i == 0 ? true : false;
-		$sentence .= make_word($caps) . ' ';
+		$sentence .= choose_word($caps) . ' ';
 	}
 	$sentence = trim($sentence) . '. ';
 	return $sentence;
@@ -366,9 +402,21 @@ function remove_accents($string_w_accents)
 }
 
 //*** Dummy up a dummy IP dummy...
-function make_ip()
+//*** Initially, these were pretty random, but the problem is that if they're all unique, the upgrade's
+//*** IP conversion takes forever - it operates IP by IP on the assumption that users re-use IPs.
+//*** It needs to be closer to user count to match the real world, so base it on member ID.
+function make_ip($member_id)
 {
-	return rand(4, 220) . '.' . rand(0, 10) . '.' . rand(0, 10) . '.' . rand(0, 10);
+	$member_id = (int) $member_id;
+	$byte3 = $member_id % 256;
+
+	$member_id = $member_id >> 8;
+	$byte2 = $member_id % 256;
+
+	$member_id = $member_id >> 8;
+	$byte1 = $member_id % 256;
+
+	return '255.' . $byte1 . '.' . $byte2 . '.' . $byte3;
 }
 
 /*****
@@ -410,19 +458,19 @@ function add_smf_categories($count)
 	}
 }
 
-//*** 
+//***
 //*** add board rows...
 //*** Build a 3-tier hierarchy to support all the requested boards...
 //*** Use the first new category for all of 'em...
-//*** 
+//***
 function add_smf_boards($count)
 {
 	global $smcFunc, $write_max, $tables, $cube_root;
 
 	// To handle large #s of boards, build a hierarchy with roughly the same # of child boards at leach branch of the hierarchy.
-	// Tier 1 will have the cube_root # of the requested # of boards 
-	// Tier 2 will have the cube_root # squared of the requested # of boards 
-	// Tier 3 will have the cube_root # cubed, i.e., the requested # of boards 
+	// Tier 1 will have the cube_root # of the requested # of boards
+	// Tier 2 will have the cube_root # squared of the requested # of boards
+	// Tier 3 will have the cube_root # cubed, i.e., the requested # of boards
 	$cube_root = ceil($count ** (1/3));
 
 	// board level 0...  One per cube_root...  All board-level-1 boards will be linked to one of these...
@@ -466,7 +514,6 @@ function add_smf_boards($count)
 			$inserts_curr = 0;
 		}
 	}
-
 
 	// board level 1...  One per cube_root * cube_root...  All board-level-2 boards will be linked to one of these...
 	$inserts_tot = 0;
@@ -567,7 +614,7 @@ function add_smf_log_actions($count)
 		$inserts[] = array(
 			time(),
 			$member = rand($tables['smf_members']['max'] + 1, $tables['smf_members']['max'] + $tables['smf_members']['add']),
-			make_ip(),
+			make_ip($member),
 			'real_name',
 			serialize(array('previous' => make_name(true), 'new' => make_name(true), 'applicator' => $member)),
 			0,
@@ -581,9 +628,9 @@ function add_smf_log_actions($count)
 		$inserts[] = array(
 			time(),
 			$member = rand($tables['smf_members']['max'] + 1, $tables['smf_members']['max'] + $tables['smf_members']['add']),
-			make_ip(),
+			make_ip($member),
 			'location',
-			serialize(array('previous' => '', 'new' => make_word(true), 'applicator' => $member)),
+			serialize(array('previous' => '', 'new' => make_name(true), 'applicator' => $member)),
 			0,
 			0,
 			0,
@@ -595,7 +642,7 @@ function add_smf_log_actions($count)
 		$inserts[] = array(
 			time(),
 			$member = rand($tables['smf_members']['max'] + 1, $tables['smf_members']['max'] + $tables['smf_members']['add']),
-			make_ip(),
+			make_ip($member),
 			'personal_text',
 			serialize(array('previous' => make_sentence(), 'new' => make_sentence(), 'applicator' => $member)),
 			0,
@@ -665,9 +712,11 @@ function add_smf_members($count)
 
 	$inserts_tot = 0;
 	$inserts_curr = 0;
+	$member = $tables['smf_members']['max'];
 	$inserts = array();
 	while ($inserts_tot < $count)
 	{
+		$member++;
 		$inserts[] = array(
 			$tmp_name = make_name(true),
 			time(),
@@ -700,9 +749,9 @@ function add_smf_members($count)
 			'',
 			1,
 			1,
-			make_ip(),
+			make_ip($member),
 			make_sentence(),
-			make_word(false),
+			choose_word(false),
 			1,
 			1,
 			'',
@@ -716,7 +765,7 @@ function add_smf_members($count)
 			'',
 			0,
 			2,
-			make_ip(),
+			make_ip($member),
 			'',
 			0,
 			'',
@@ -757,12 +806,12 @@ function add_smf_messages($count)
 			rand($tables['smf_topics']['max'] + 1, $tables['smf_topics']['max'] + $tables['smf_topics']['add']),
 			rand($tables['smf_boards']['max'] + 1 + $cube_root + $cube_root**2, $tables['smf_boards']['max'] + $cube_root + $cube_root**2 + $tables['smf_boards']['add']),
 			time(),
-			rand($tables['smf_members']['max'] + 1, $tables['smf_members']['max'] + $tables['smf_members']['add']),
+			$member = rand($tables['smf_members']['max'] + 1, $tables['smf_members']['max'] + $tables['smf_members']['add']),
 			0,
 			make_title(),
-			make_name(true),
-			remove_accents(make_name(true) . '@' . make_word(true) . '.com'),
-			make_ip(),
+			$poster = make_name(true),
+			remove_accents($poster . '@' . choose_word(false) . '.com'),
+			make_ip($member),
 			1,
 			0,
 			'',
