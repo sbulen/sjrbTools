@@ -26,6 +26,7 @@ $bytes_to_keep = 500000000;
 // Log errors to file
 ini_set("log_errors", 1);
 ini_set("error_log", __DIR__ . '/proxymainterrors.log');
+@set_time_limit(0);
 
 // Load the settings, to locate $cachedir...
 require_once($smf_root_dir . '/Settings.php');

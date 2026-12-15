@@ -532,7 +532,7 @@ class SimpleSmfUI
 	function __construct($title, $db_needed = null, $max_width = 800)
 	{
 		// Might as well try...
-		@set_time_limit(6000);
+		@set_time_limit(0);
 		@ini_set('memory_limit', '512M');
 
 		// Title...

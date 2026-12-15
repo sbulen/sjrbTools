@@ -79,6 +79,7 @@ function doStartup() {
 
 	define('SMF', 1);
 
+	@set_time_limit(0);
 	@ini_set('memory_limit', '512M');
 
 	// Prime the pump...

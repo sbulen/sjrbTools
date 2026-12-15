@@ -66,6 +66,7 @@ function doStartup() {
 	echo("**********************************<br>");
 
 	define('SMF', 1);
+	@set_time_limit(0);
 
 	// Set path to your repo path & checkout your main branch
 	chdir($repo_path);

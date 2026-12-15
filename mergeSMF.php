@@ -47,7 +47,7 @@ if (!empty($db_character_set))
 	mysqli_query($db_connection, "SET NAMES {$db_character_set}");
 
 // Might as well try...
-@set_time_limit(6000);
+@set_time_limit(0);
 @ini_set('memory_limit', '512M');
 
 function head()
