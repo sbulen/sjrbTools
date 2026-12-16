@@ -9,6 +9,7 @@
 // Should run find & fix errors after completion - it'll plug holes in the subject cache.
 // Should recount stats after completion.
 // Should add a search index after completion - fulltext or custom.
+// Use memberlist, sort high pages & names to trigger creation of memberlist_cache.
 //
 // ***** SMF 2.0 *****
 // ***** latin1 *****
@@ -60,6 +61,9 @@ function do_startup() {
 
 	ini_set('display_errors', 1);
 	error_reporting(E_ALL);
+
+	// These can be long running tasks, attempt to disable time check...
+	@set_time_limit(0);
 
 	mb_internal_encoding('ISO-8859-1');
 
@@ -148,9 +152,6 @@ function load_table_min_max()
 function do_table($table, $details)
 {
 	global $smcFunc, $indexes;
-
-	// These can be long running tasks, attempt to disable time check...
-	@set_time_limit(0);
 
 	// Let's do these in transactions...
 	$smcFunc['db_transaction']('begin');
@@ -806,7 +807,9 @@ function add_smf_messages($count)
 			rand($tables['smf_topics']['max'] + 1, $tables['smf_topics']['max'] + $tables['smf_topics']['add']),
 			rand($tables['smf_boards']['max'] + 1 + $cube_root + $cube_root**2, $tables['smf_boards']['max'] + $cube_root + $cube_root**2 + $tables['smf_boards']['add']),
 			time(),
-			$member = rand($tables['smf_members']['max'] + 1, $tables['smf_members']['max'] + $tables['smf_members']['add']),
+			// Only about 10-20% of forum users ever post, ever, so...
+			// Too many posters creates an unusal amount of IPs, and causes the IP conversion to run longer.
+			$member = rand($tables['smf_members']['max'] + 1, $tables['smf_members']['max'] + 1 + (int) ($tables['smf_members']['add'] * .2)),
 			0,
 			make_title(),
 			$poster = make_name(true),
